@@ -1,6 +1,7 @@
 /**
  * Snapshots the running dev server into a static `dist/` directory suitable
- * for Cloudflare Pages (or any static host).
+ * for Cloudflare Pages or Azure Static Web Apps (config files for both are
+ * emitted; each host ignores the other's).
  *
  * Strategy: Remix 3's asset server doesn't bundle — it transforms modules on
  * demand. We turn its live output into a static mirror by:
@@ -199,6 +200,55 @@ async function writePagesConfig(): Promise<void> {
   await fs.writeFile(path.join(DIST, '_headers'), headers)
 }
 
+async function writeAzureConfig(): Promise<void> {
+  // Azure Static Web Apps: equivalent of _headers + _redirects. Cloudflare
+  // ignores this file; Azure ignores _headers/_redirects, so emitting both
+  // sets keeps one dist/ deployable to either host.
+  //
+  // Order in `routes` matters — SWA uses first-match, so the more specific
+  // /*.tsx and /*.ts patterns come before the generic /assets/*.
+  let config = {
+    navigationFallback: {
+      rewrite: '/index.html',
+      exclude: ['/assets/*', '/api/*', '/favicon*'],
+    },
+    routes: [
+      {
+        route: '/assets/*.tsx',
+        headers: {
+          'Content-Type': 'application/javascript; charset=utf-8',
+          'Cache-Control': 'public, max-age=31536000, immutable',
+        },
+      },
+      {
+        route: '/assets/*.ts',
+        headers: {
+          'Content-Type': 'application/javascript; charset=utf-8',
+          'Cache-Control': 'public, max-age=31536000, immutable',
+        },
+      },
+      {
+        route: '/assets/*',
+        headers: { 'Cache-Control': 'public, max-age=31536000, immutable' },
+      },
+      {
+        route: '/index.html',
+        headers: { 'Cache-Control': 'public, max-age=60, must-revalidate' },
+      },
+    ],
+    mimeTypes: {
+      '.ts': 'application/javascript',
+      '.tsx': 'application/javascript',
+    },
+    globalHeaders: {
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'strict-origin-when-cross-origin',
+    },
+    platform: { apiRuntime: 'node:20' },
+  }
+  await fs.writeFile(path.join(DIST, 'staticwebapp.config.json'), JSON.stringify(config, null, 2) + '\n')
+}
+
 async function main(): Promise<void> {
   await fs.rm(DIST, { recursive: true, force: true })
 
@@ -217,6 +267,8 @@ async function main(): Promise<void> {
     await copyRecursive(PUBLIC_DIR, DIST)
     console.log(`Writing Cloudflare Pages config…`)
     await writePagesConfig()
+    console.log(`Writing Azure Static Web Apps config…`)
+    await writeAzureConfig()
     console.log(`Done. ${count} files written to ${path.relative(process.cwd(), DIST)}/`)
   } finally {
     cleanup()
