@@ -59,3 +59,7 @@ db/*.sqlite-journal
 # Cloudflare Wrangler
 .wrangler/
 .dev.vars
+
+# Azure Functions
+local.settings.json
+.azure/
