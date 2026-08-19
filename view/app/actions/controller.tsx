@@ -3,30 +3,7 @@ import { createController } from 'remix/router'
 import { assetServer } from '../assets.ts'
 import { routes } from '../routes.ts'
 import { DashboardPage } from '../ui/dashboard-page.tsx'
-import { fetchCountries, fetchUpstream } from './api.ts'
-
-const COUNTRY_RE = /^[A-Za-z]{2}$/
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
-
-interface PickerParams {
-  country: string | null
-  date: string | null
-  dateFrom: string | null
-  dateTo: string | null
-}
-
-function parsePicker(url: URL): PickerParams {
-  let rawCountry = url.searchParams.get('country')
-  let rawDate = url.searchParams.get('date')
-  let rawFrom = url.searchParams.get('date_from')
-  let rawTo = url.searchParams.get('date_to')
-  return {
-    country: rawCountry && COUNTRY_RE.test(rawCountry) ? rawCountry.toUpperCase() : null,
-    date: rawDate && DATE_RE.test(rawDate) ? rawDate : null,
-    dateFrom: rawFrom && DATE_RE.test(rawFrom) ? rawFrom : null,
-    dateTo: rawTo && DATE_RE.test(rawTo) ? rawTo : null,
-  }
-}
+import { fetchUpstream } from './api.ts'
 
 /**
  * For proxies that support both single-day (`date=`) and range (`date_from`+`date_to`),
@@ -62,38 +39,11 @@ export default createController(routes, {
     },
 
     async home(context) {
-      let url = new URL(context.request.url)
-      let picker = parsePicker(url)
-
-      let countries = await fetchCountries(context.request.signal)
-
-      let country =
-        picker.country ?? countries.find((c) => c.code === 'US')?.code ?? countries[0]?.code ?? 'US'
-      let countryRow = countries.find((c) => c.code === country)
-      let latest = countryRow?.latest_date ?? new Date().toISOString().slice(0, 10)
-
-      // Precedence: explicit range > single date > country's latest date.
-      let dateFrom: string
-      let dateTo: string
-      if (picker.dateFrom && picker.dateTo) {
-        dateFrom = picker.dateFrom
-        dateTo = picker.dateTo
-      } else if (picker.date) {
-        dateFrom = picker.date
-        dateTo = picker.date
-      } else {
-        dateFrom = latest
-        dateTo = latest
-      }
-
-      return context.render(
-        <DashboardPage
-          country={country}
-          dateFrom={dateFrom}
-          dateTo={dateTo}
-          countries={countries}
-        />,
-      )
+      // Static-shell mode: the same HTML must work for every URL, so we render
+      // a URL-agnostic skeleton and let DashboardRoot read `location.search` +
+      // fetch `/api/countries` on hydration. No server-side upstream calls.
+      void context
+      return context.render(<DashboardPage />)
     },
 
     apiCountries: makeProxy(() => ({ path: '/v1/countries', search: new URLSearchParams() })),

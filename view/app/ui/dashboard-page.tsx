@@ -1,33 +1,16 @@
 import { css, type Handle } from 'remix/ui'
 
 import { DashboardRoot } from '../assets/dashboard-root.tsx'
-import type { Country } from '../assets/dashboard/types.ts'
 import { pageStyle } from '../assets/dashboard/tokens.ts'
 import { Document } from './document.tsx'
 
-export interface DashboardPageProps {
-  country: string
-  dateFrom: string
-  dateTo: string
-  countries: Country[]
-}
-
-export function DashboardPage(handle: Handle<DashboardPageProps>) {
+export function DashboardPage(handle: Handle) {
   return () => {
-    let { country, dateFrom, dateTo, countries } = handle.props
-    let title =
-      dateFrom === dateTo
-        ? `Trending · ${country} · ${dateTo}`
-        : `Trending · ${country} · ${dateFrom}…${dateTo}`
+    void handle
     return (
-      <Document title={title}>
+      <Document title="Trending Console">
         <main mix={[pageStyle, mainStyle]}>
-          <DashboardRoot
-            country={country}
-            dateFrom={dateFrom}
-            dateTo={dateTo}
-            countries={countries}
-          />
+          <DashboardRoot />
         </main>
       </Document>
     )

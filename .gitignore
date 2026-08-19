@@ -55,3 +55,7 @@ db/*.sqlite-journal
 
 # TypeScript incremental
 *.tsbuildinfo
+
+# Cloudflare Wrangler
+.wrangler/
+.dev.vars

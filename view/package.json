@@ -6,7 +6,9 @@
     "dev": "NODE_ENV=development node --watch --import remix/node-tsx server.ts",
     "start": "NODE_ENV=production node --import remix/node-tsx server.ts",
     "test": "NODE_ENV=test node --import remix/node-tsx --test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build:static": "node --import remix/node-tsx scripts/build-static.ts",
+    "preview:static": "node --import remix/node-tsx scripts/preview-static.ts"
   },
   "engines": {
     "node": ">=24.3.0"

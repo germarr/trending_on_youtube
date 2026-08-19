@@ -57,11 +57,3 @@ export async function fetchUpstream({
 }
 
 export type { Country } from '../assets/dashboard/types.ts'
-import type { Country } from '../assets/dashboard/types.ts'
-
-export async function fetchCountries(signal?: AbortSignal): Promise<Country[]> {
-  let res = await fetchUpstream({ path: '/v1/countries', signal })
-  if (!res.ok) return []
-  let json = (await res.json()) as { data?: Country[] }
-  return json.data ?? []
-}

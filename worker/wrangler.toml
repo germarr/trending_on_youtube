@@ -1,0 +1,12 @@
+name = "youtube-trending-api"
+main = "index.ts"
+compatibility_date = "2026-08-01"
+
+# Deployed via `wrangler deploy` from this directory. Once live, add a Route
+# in the Cloudflare dashboard (or via `wrangler routes add`) that maps
+# `your-domain.com/api/*` to this Worker so the Pages site sees /api/* as
+# same-origin.
+#
+# Example route:
+#   pattern = "your-domain.com/api/*"
+#   custom_domain = false

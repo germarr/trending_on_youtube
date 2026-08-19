@@ -12,7 +12,7 @@ import { TopChannels } from './dashboard/top-channels.tsx'
 import { LongestTrending, WidestReach } from './dashboard/top-lists.tsx'
 import { VideoList } from './dashboard/video-list.tsx'
 import { ViewsDistribution } from './dashboard/views-distribution.tsx'
-import { daysBetween, shiftDate } from './dashboard/format.ts'
+import { daysBetween, shiftDate, todayIso } from './dashboard/format.ts'
 import type {
   CategoryRow,
   Country,
@@ -24,10 +24,36 @@ import type {
 import { videoInDurationBucket, videoMatchesFormat } from './dashboard/types.ts'
 
 interface DashboardRootProps extends SerializableProps {
-  country: string
-  dateFrom: string
-  dateTo: string
-  countries: Country[]
+  // All optional so the same static HTML shell serves any URL — the client
+  // reads location.search on hydration and fetches /api/countries itself.
+  // Server-side defaults just seed the initial render.
+  country?: string
+  dateFrom?: string
+  dateTo?: string
+  countries?: Country[]
+}
+
+const COUNTRY_RE = /^[A-Za-z]{2}$/
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+
+function readPickerFromLocation(): { country: string | null; dateFrom: string | null; dateTo: string | null } {
+  if (typeof window === 'undefined') return { country: null, dateFrom: null, dateTo: null }
+  let params = new URL(location.href).searchParams
+  let rawCountry = params.get('country')
+  let rawDate = params.get('date')
+  let rawFrom = params.get('date_from')
+  let rawTo = params.get('date_to')
+  let country = rawCountry && COUNTRY_RE.test(rawCountry) ? rawCountry.toUpperCase() : null
+  let from: string | null = null
+  let to: string | null = null
+  if (rawFrom && rawTo && DATE_RE.test(rawFrom) && DATE_RE.test(rawTo)) {
+    from = rawFrom
+    to = rawTo
+  } else if (rawDate && DATE_RE.test(rawDate)) {
+    from = rawDate
+    to = rawDate
+  }
+  return { country, dateFrom: from, dateTo: to }
 }
 
 function emptyPanelData(): PanelData {
@@ -50,9 +76,15 @@ function emptyPanelData(): PanelData {
 export const DashboardRoot = clientEntry(
   import.meta.url,
   function DashboardRoot(handle: Handle<DashboardRootProps>) {
-    let country = handle.props.country
-    let dateFrom = handle.props.dateFrom
-    let dateTo = handle.props.dateTo
+    // Resolve the initial state: browser reads URL, server uses SSR defaults.
+    // The static shell is URL-agnostic — every URL gets the same HTML, and this
+    // block runs on hydration to reconcile with the actual location.
+    let today = todayIso()
+    let urlPicker = readPickerFromLocation()
+    let country = urlPicker.country ?? handle.props.country ?? 'US'
+    let dateFrom = urlPicker.dateFrom ?? handle.props.dateFrom ?? today
+    let dateTo = urlPicker.dateTo ?? handle.props.dateTo ?? today
+    let countries: Country[] = handle.props.countries ?? []
 
     let data: PanelData = emptyPanelData()
 
@@ -63,6 +95,30 @@ export const DashboardRoot = clientEntry(
 
     let requestedKey = ''
     let currentAbort: AbortController | null = null
+
+    // Countries fetch state — only needed when the server didn't inline them
+    // (i.e. static shell mode).
+    let countriesRequested = false
+    let countriesAbort: AbortController | null = null
+    function ensureCountries(): void {
+      if (typeof window === 'undefined') return
+      if (countriesRequested || countries.length > 0) return
+      countriesRequested = true
+      countriesAbort = new AbortController()
+      let signal = countriesAbort.signal
+      fetch('/api/countries', { signal })
+        .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${r.status}`))))
+        .then((json: { data?: Country[] }) => {
+          if (signal.aborted) return
+          countries = json.data ?? []
+          void handle.update()
+        })
+        .catch((err) => {
+          if ((err as { name?: string })?.name === 'AbortError') return
+          // Non-fatal — picker just stays without options. Retry on next reload.
+          countriesRequested = false
+        })
+    }
 
     let escBound = false
     function bindEsc() {
@@ -87,6 +143,7 @@ export const DashboardRoot = clientEntry(
       handle.signal.addEventListener('abort', () => {
         window.removeEventListener('keydown', onKey)
         currentAbort?.abort()
+        countriesAbort?.abort()
       })
     }
 
@@ -237,6 +294,7 @@ export const DashboardRoot = clientEntry(
 
     return () => {
       bindEsc()
+      ensureCountries()
       let key = `${country}|${dateFrom}|${dateTo}`
       if (typeof window !== 'undefined' && requestedKey !== key) {
         requestedKey = key
@@ -274,7 +332,7 @@ export const DashboardRoot = clientEntry(
             country={country}
             dateFrom={dateFrom}
             dateTo={dateTo}
-            countries={handle.props.countries}
+            countries={countries}
             categories={categories}
             categoryId={categoryId}
             durations={durations}
@@ -326,7 +384,7 @@ export const DashboardRoot = clientEntry(
                 <ReachBar
                   data={data}
                   filtered={filtered}
-                  countries={handle.props.countries}
+                  countries={countries}
                   currentCountry={country}
                 />
               </div>
